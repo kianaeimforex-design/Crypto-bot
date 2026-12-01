@@ -267,7 +267,8 @@ function closeTrade(t, exitPrice, reason) {
     
     tradeHistory.push({
         symbol: t.symbol, type: t.type, entry: t.entry, exit: exitPrice,
-        pnl: trueNetPnL, reason: reason, exitTime: new Date().toLocaleTimeString('fa-IR'),
+        pnl: trueNetPnL, reason: reason, 
+        exitTime: new Date().toLocaleTimeString('fa-IR', { timeZone: 'Asia/Tehran' }),
         entryScore: t.entryScore, stConfirmed: t.stConfirmed, vwapConfirmed: t.vwapConfirmed
     });
     
@@ -351,7 +352,7 @@ async function checkSignalAndOpen(symbol) {
 async function runBot() {
     if (isBotRunning) return;
     isBotRunning = true;
-    console.log(`[${new Date().toLocaleTimeString('fa-IR')}] چرخه ربات شروع شد...`);
+    console.log(`[${new Date().toLocaleTimeString('fa-IR', { timeZone: 'Asia/Tehran' })}] چرخه ربات شروع شد...`);
 
     try {
         // ۱. بررسی معاملات فعال
@@ -434,7 +435,7 @@ app.get('/', (req, res) => {
             <h3 style="color:#00d4ff; margin-top:20px;">📜 تاریخچه معاملات</h3>
             <div style="max-height:300px; overflow-y:auto;">${historyHtml}</div>
             
-            <p style="text-align:center; color:#888; font-size:12px; margin-top:20px;">آخرین بررسی سرور: ${new Date().toLocaleString('fa-IR')}</p>
+            <p style="text-align:center; color:#888; font-size:12px; margin-top:20px;">آخرین بررسی سرور: ${new Date().toLocaleString('fa-IR', { timeZone: 'Asia/Tehran' })}</p>
         </body>
         </html>
     `);
