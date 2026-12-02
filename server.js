@@ -8,7 +8,6 @@ const RISK_PERCENT = 2.0;
 const LEVERAGE = 20;
 const FEE_PERCENT = 0.15;
 const BREAKEVEN_BUFFER_PCT = 0.001;
-// ارزهای MEXC با آندرلاین نوشته می‌شوند
 const SYMBOLS = ['BTC_USDT', 'ETH_USDT', 'SOL_USDT', 'XRP_USDT', 'BNB_USDT', 'DOGE_USDT', 'LINK_USDT', 'AVAX_USDT'];
 
 let balance = INITIAL_BALANCE;
@@ -35,7 +34,6 @@ async function fetchMEXCData(symbol, interval, limit = 100) {
         
         const d = json.data;
         let klines = [];
-        // تبدیل فرمت MEXC به فرمت استاندارد [Time, Open, High, Low, Close, Volume]
         for(let i = 0; i < d.time.length; i++) {
             klines.push([
                 d.time[i] * 1000,
@@ -252,7 +250,7 @@ function openNewTrade(symbol, type, entryPrice, atr, score, stConfirmed, vwapCon
         entryScore: score, stConfirmed: stConfirmed, vwapConfirmed: vwapConfirmed,
         openTimeMs: Date.now()
     });
-    console.log(`✅ معامله باز شد: ${symbol} | ${type} | Entry: ${entryPrice}`);
+    console.log(`✅ معامله باز شد: ${symbol} | ${type} | Entry: ${entryPrice} | Score: ${score}`);
 }
 
 function closeTrade(t, exitPrice, reason) {
@@ -341,10 +339,11 @@ async function checkSignalAndOpen(symbol) {
 
     const isADXStrong = adxVal > 20;
 
-    if (longScore >= 75 && longScore > shortScore && macroTrend1h === 'UP' && macroTrend4h === 'UP' && distToResistance >= 1.0 && fibData.isInGoldenZone && isADXStrong) { 
+    // ⚠️ اینجا تستی امتیاز را روی ۲۰ گذاشتیم (قبلاً ۷۵ بود)
+    if (longScore >= 20 && longScore > shortScore && macroTrend1h === 'UP' && macroTrend4h === 'UP' && distToResistance >= 1.0 && fibData.isInGoldenZone && isADXStrong) { 
         openNewTrade(symbol, 'buy', currentPrice, currentATR, longScore, isSupertrendUp, isAboveVWAP); 
     } 
-    else if (shortScore >= 75 && shortScore > longScore && macroTrend1h === 'DOWN' && macroTrend4h === 'DOWN' && distToSupport >= 1.0 && fibData.isInGoldenZone && isADXStrong) { 
+    else if (shortScore >= 20 && shortScore > longScore && macroTrend1h === 'DOWN' && macroTrend4h === 'DOWN' && distToSupport >= 1.0 && fibData.isInGoldenZone && isADXStrong) { 
         openNewTrade(symbol, 'sell', currentPrice, currentATR, shortScore, isSupertrendDown, isBelowVWAP); 
     }
 }
@@ -355,7 +354,6 @@ async function runBot() {
     console.log(`[${new Date().toLocaleTimeString('fa-IR', { timeZone: 'Asia/Tehran' })}] چرخه ربات شروع شد...`);
 
     try {
-        // ۱. بررسی معاملات فعال
         for (let i = activeTrades.length - 1; i >= 0; i--) {
             let t = activeTrades[i];
             const currentPrice = await getCurrentPrice(t.symbol);
@@ -375,7 +373,6 @@ async function runBot() {
                 continue;
             }
 
-            // بررسی Breakeven
             if (!t.breakevenMoved) {
                 const moveDist = Math.abs(currentPrice - t.entry);
                 const triggerDist = t.atr * 1.5;
@@ -389,7 +386,6 @@ async function runBot() {
             }
         }
 
-        // ۲. بررسی سیگنال‌های جدید
         for (const symbol of SYMBOLS) {
             await checkSignalAndOpen(symbol);
         }
@@ -419,9 +415,10 @@ app.get('/', (req, res) => {
 
     res.send(`
         <html dir="rtl">
-        <head><meta charset="utf-8"><title>ربات ترید ۲۴ ساعته</title></head>
+        <!-- اضافه شدن رفرش خودکار هر 30 ثانیه -->
+        <head><meta charset="utf-8"><meta http-equiv="refresh" content="30"><title>ربات ترید ۲۴ ساعته</title></head>
         <body style="background:#0f0f1a; color:#fff; font-family:Tahoma; padding:20px; max-width:800px; margin:auto;">
-            <h1 style="text-align:center; color:#00d4ff;">🤖 داشبورد ربات ترید (۲۴ ساعته)</h1>
+            <h1 style="text-align:center; color:#00d4ff;">🤖 داشبورد ربات ترید (حالت تست)</h1>
             
             <div style="display:flex; justify-content:space-around; background:#1a1a2e; padding:15px; border-radius:10px; margin-bottom:20px;">
                 <div><b>موجودی:</b> ${balance.toFixed(2)} USDT</div>
@@ -443,6 +440,6 @@ app.get('/', (req, res) => {
 
 app.listen(port, () => {
     console.log(`سرور روی پورت ${port} روشن شد.`);
-    runBot(); // اجرای اولیه
-    setInterval(runBot, 60 * 1000); // هر ۱ دقیقه
+    runBot(); 
+    setInterval(runBot, 60 * 1000); 
 });
