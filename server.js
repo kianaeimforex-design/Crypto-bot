@@ -339,11 +339,11 @@ async function checkSignalAndOpen(symbol) {
 
     const isADXStrong = adxVal > 20;
 
-    // ⚠️ اینجا تستی امتیاز را روی ۲۰ گذاشتیم (قبلاً ۷۵ بود)
-    if (longScore >= 20 && longScore > shortScore && macroTrend1h === 'UP' && macroTrend4h === 'UP' && distToResistance >= 1.0 && fibData.isInGoldenZone && isADXStrong) { 
+    // 🔥 تغییر مهم: آستانه امتیاز از 20 به 85 تغییر کرد 🔥
+    if (longScore >= 85 && longScore > shortScore && macroTrend1h === 'UP' && macroTrend4h === 'UP' && distToResistance >= 1.0 && fibData.isInGoldenZone && isADXStrong) { 
         openNewTrade(symbol, 'buy', currentPrice, currentATR, longScore, isSupertrendUp, isAboveVWAP); 
     } 
-    else if (shortScore >= 20 && shortScore > longScore && macroTrend1h === 'DOWN' && macroTrend4h === 'DOWN' && distToSupport >= 1.0 && fibData.isInGoldenZone && isADXStrong) { 
+    else if (shortScore >= 85 && shortScore > longScore && macroTrend1h === 'DOWN' && macroTrend4h === 'DOWN' && distToSupport >= 1.0 && fibData.isInGoldenZone && isADXStrong) { 
         openNewTrade(symbol, 'sell', currentPrice, currentATR, shortScore, isSupertrendDown, isBelowVWAP); 
     }
 }
@@ -415,10 +415,9 @@ app.get('/', (req, res) => {
 
     res.send(`
         <html dir="rtl">
-        <!-- اضافه شدن رفرش خودکار هر 30 ثانیه -->
         <head><meta charset="utf-8"><meta http-equiv="refresh" content="30"><title>ربات ترید ۲۴ ساعته</title></head>
         <body style="background:#0f0f1a; color:#fff; font-family:Tahoma; padding:20px; max-width:800px; margin:auto;">
-            <h1 style="text-align:center; color:#00d4ff;">🤖 داشبورد ربات ترید (حالت تست)</h1>
+            <h1 style="text-align:center; color:#00d4ff;">🤖 داشبورد ربات ترید (حالت حرفه‌ای)</h1>
             
             <div style="display:flex; justify-content:space-around; background:#1a1a2e; padding:15px; border-radius:10px; margin-bottom:20px;">
                 <div><b>موجودی:</b> ${balance.toFixed(2)} USDT</div>
