@@ -8,6 +8,7 @@ const RISK_PERCENT = 2.0;
 const LEVERAGE = 20;
 const FEE_PERCENT = 0.15;
 const BREAKEVEN_BUFFER_PCT = 0.001;
+const TIME_STOP_MS = 48 * 60 * 60 * 1000; // 48 ساعت
 const SYMBOLS = ['BTC_USDT', 'ETH_USDT', 'SOL_USDT', 'XRP_USDT', 'BNB_USDT', 'DOGE_USDT', 'LINK_USDT', 'AVAX_USDT'];
 
 let balance = INITIAL_BALANCE;
@@ -16,6 +17,14 @@ let tradeHistory = [];
 let totalTrades = 0;
 let winningTrades = 0;
 let isBotRunning = false;
+
+// --- وضعیت کلی بیت‌کوین (برای فیلتر و چک لحظه‌ای) ---
+let btcState = {
+    trend4h: 'NEUTRAL',
+    adx4h: 0,
+    trend15m: 'NEUTRAL',
+    adx15m: 0
+};
 
 // ==========================================
 // توابع دریافت داده از MEXC
@@ -46,7 +55,6 @@ async function fetchMEXCData(symbol, interval, limit = 100) {
         }
         return klines;
     } catch (error) {
-        console.error(`خطا در دریافت دیتای ${symbol}:`, error.message);
         return null;
     }
 }
@@ -275,8 +283,40 @@ function closeTrade(t, exitPrice, reason) {
     if (tradeHistory.length > 200) tradeHistory.shift();
 }
 
+async function updateBTCState() {
+    // آپدیت روند و قدرت ۴ ساعته بیت‌کوین
+    const btc4h = await fetchMEXCData('BTC_USDT', '4h');
+    if (btc4h && btc4h.length > 50) {
+        const closes4h = btc4h.map(k => k[4]);
+        const highs4h = btc4h.map(k => k[2]);
+        const lows4h = btc4h.map(k => k[3]);
+        const ema50_4h = calculateEMA(closes4h, 50);
+        const currentPrice = await getCurrentPrice('BTC_USDT');
+        
+        btcState.trend4h = currentPrice > ema50_4h[ema50_4h.length - 1] ? 'UP' : 'DOWN';
+        btcState.adx4h = calculateADX(highs4h, lows4h, closes4h, 14);
+    }
+
+    // آپدیت روند ۱۵ دقیقه‌ای بیت‌کوین (برای چک پامپ)
+    const btc15m = await fetchMEXCData('BTC_USDT', '15m');
+    if (btc15m && btc15m.length > 50) {
+        const closes15m = btc15m.map(k => k[4]);
+        const highs15m = btc15m.map(k => k[2]);
+        const lows15m = btc15m.map(k => k[3]);
+        const ema20_15m = calculateEMA(closes15m, 20);
+        const currentPrice = await getCurrentPrice('BTC_USDT');
+        
+        // اگر قیمت بالای EMA20 باشد و ADX بالای 25 باشد، یعنی پامپ قوی است
+        btcState.trend15m = currentPrice > ema20_15m[ema20_15m.length - 1] ? 'UP' : 'DOWN';
+        btcState.adx15m = calculateADX(highs15m, lows15m, closes15m, 14);
+    }
+}
+
 async function checkSignalAndOpen(symbol) {
     if (activeTrades.some(t => t.symbol === symbol)) return;
+
+    // ۱. فیلتر روند بیت‌کوین ۴ ساعته (اگر روند BTC قوی نباشد، معامله نکن)
+    if (btcState.adx4h < 20) return; // بازار کلی رنج است
 
     const data15m = await fetchMEXCData(symbol, '15m');
     const data1h = await fetchMEXCData(symbol, '1h');
@@ -339,11 +379,14 @@ async function checkSignalAndOpen(symbol) {
 
     const isADXStrong = adxVal > 20;
 
-    // 🔥 تغییر مهم: آستانه امتیاز از 20 به 85 تغییر کرد 🔥
-    if (longScore >= 85 && longScore > shortScore && macroTrend1h === 'UP' && macroTrend4h === 'UP' && distToResistance >= 1.0 && fibData.isInGoldenZone && isADXStrong) { 
+    // ۲. فیلتر جهت BTC: اگر BTC صعودی است شورت نگیر، اگر نزولی است لانگ نگیر
+    const isBtcAllowingLong = (btcState.trend4h === 'UP');
+    const isBtcAllowingShort = (btcState.trend4h === 'DOWN');
+
+    if (longScore >= 85 && longScore > shortScore && macroTrend1h === 'UP' && macroTrend4h === 'UP' && distToResistance >= 1.0 && fibData.isInGoldenZone && isADXStrong && isBtcAllowingLong) { 
         openNewTrade(symbol, 'buy', currentPrice, currentATR, longScore, isSupertrendUp, isAboveVWAP); 
     } 
-    else if (shortScore >= 85 && shortScore > longScore && macroTrend1h === 'DOWN' && macroTrend4h === 'DOWN' && distToSupport >= 1.0 && fibData.isInGoldenZone && isADXStrong) { 
+    else if (shortScore >= 85 && shortScore > longScore && macroTrend1h === 'DOWN' && macroTrend4h === 'DOWN' && distToSupport >= 1.0 && fibData.isInGoldenZone && isADXStrong && isBtcAllowingShort) { 
         openNewTrade(symbol, 'sell', currentPrice, currentATR, shortScore, isSupertrendDown, isBelowVWAP); 
     }
 }
@@ -354,12 +397,32 @@ async function runBot() {
     console.log(`[${new Date().toLocaleTimeString('fa-IR', { timeZone: 'Asia/Tehran' })}] چرخه ربات شروع شد...`);
 
     try {
+        // آپدیت وضعیت بیت‌کوین (روند و قدرت)
+        await updateBTCState();
+
+        // ۱. بررسی معاملات فعال (شامل Time Stop و Emergency Exit)
         for (let i = activeTrades.length - 1; i >= 0; i--) {
             let t = activeTrades[i];
             const currentPrice = await getCurrentPrice(t.symbol);
             if (!currentPrice) continue;
 
             const isBuy = t.type === 'buy';
+            
+            // --- Time Stop (بستن معامله بعد از ۴۸ ساعت) ---
+            if (Date.now() - t.openTimeMs > TIME_STOP_MS) {
+                closeTrade(t, currentPrice, 'Time Stop (48h)');
+                activeTrades.splice(i, 1);
+                continue;
+            }
+
+            // --- Emergency Exit (چک پامپ BTC) ---
+            // اگر معامله ما شورت است و بیت‌کوین یک پامپ قوی زده (بالای EMA و ADX بالا)، فوراً ببند
+            if (!isBuy && btcState.trend15m === 'UP' && btcState.adx15m > 25) {
+                closeTrade(t, currentPrice, 'Emergency Exit (BTC Pump)');
+                activeTrades.splice(i, 1);
+                continue;
+            }
+
             const hitTP = isBuy ? (currentPrice >= t.tp) : (currentPrice <= t.tp);
             const hitSL = isBuy ? (currentPrice <= t.sl) : (currentPrice >= t.sl);
 
@@ -386,6 +449,7 @@ async function runBot() {
             }
         }
 
+        // ۲. بررسی سیگنال‌های جدید
         for (const symbol of SYMBOLS) {
             await checkSignalAndOpen(symbol);
         }
@@ -417,12 +481,16 @@ app.get('/', (req, res) => {
         <html dir="rtl">
         <head><meta charset="utf-8"><meta http-equiv="refresh" content="30"><title>ربات ترید ۲۴ ساعته</title></head>
         <body style="background:#0f0f1a; color:#fff; font-family:Tahoma; padding:20px; max-width:800px; margin:auto;">
-            <h1 style="text-align:center; color:#00d4ff;">🤖 داشبورد ربات ترید (حالت حرفه‌ای)</h1>
+            <h1 style="text-align:center; color:#00d4ff;">🤖 داشبورد ربات ترید (حالت حرفه‌ای + BTC Filter)</h1>
             
             <div style="display:flex; justify-content:space-around; background:#1a1a2e; padding:15px; border-radius:10px; margin-bottom:20px;">
                 <div><b>موجودی:</b> ${balance.toFixed(2)} USDT</div>
                 <div><b>کل معاملات:</b> ${totalTrades}</div>
                 <div><b>نرخ برد:</b> ${totalTrades > 0 ? ((winningTrades/totalTrades)*100).toFixed(1) : 0}%</div>
+            </div>
+
+            <div style="background:#1a1a2e; padding:10px; border-radius:10px; margin-bottom:20px; font-size:12px; text-align:center;">
+                <b>وضعیت بیت‌کوین:</b> روند ۴ ساعته: ${btcState.trend4h} (قدرت: ${btcState.adx4h.toFixed(1)}) | روند ۱۵ دقیقه: ${btcState.trend15m}
             </div>
 
             <h3 style="color:#ffc107;">⚡ معاملات فعال</h3>
