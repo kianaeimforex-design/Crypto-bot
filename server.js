@@ -140,13 +140,14 @@ function detectSupportResistance(highs, lows, closes) {
     return { support:s, resistance:r };
 }
 
+// 🔓 منطقه طلایی فیبوناچی گسترده‌تر شد (0.382 تا 0.618)
 function calculateFibonacciLevels(highs, lows, closes, macroTrend) {
     let sh=Math.max(...highs.slice(-100)), sl=Math.min(...lows.slice(-100));
     let diff=sh-sl, cp=closes[closes.length-1], gz=false;
     let lv={p382:0,p500:0,p618:0};
     if(diff>0){
-        if(macroTrend==='UP'){ lv.p382=sh-diff*0.382; lv.p500=sh-diff*0.5; lv.p618=sh-diff*0.618; gz=(cp<=lv.p500&&cp>=lv.p618); }
-        else { lv.p382=sl+diff*0.382; lv.p500=sl+diff*0.5; lv.p618=sl+diff*0.618; gz=(cp>=lv.p500&&cp<=lv.p618); }
+        if(macroTrend==='UP'){ lv.p382=sh-diff*0.382; lv.p500=sh-diff*0.5; lv.p618=sh-diff*0.618; gz=(cp<=lv.p382&&cp>=lv.p618); }
+        else { lv.p382=sl+diff*0.382; lv.p500=sl+diff*0.5; lv.p618=sl+diff*0.618; gz=(cp>=lv.p382&&cp<=lv.p618); }
     }
     return { isInGoldenZone: gz, levels: lv };
 }
@@ -199,8 +200,6 @@ async function updateBTCState() {
 
 async function checkSignalAndOpen(symbol) {
     if (activeTrades.some(t => t.symbol === symbol)) return;
-
-    // 🔽🔽🔽 تغییر اول: آستانه ADX 4 ساعته از 20 به 15 کاهش یافت 🔽🔽🔽
     if (btcState.adx4h < 15) return;
 
     const data15m = await fetchMEXCData(symbol, '15m');
@@ -253,10 +252,10 @@ async function checkSignalAndOpen(symbol) {
     const isBtcAllowingLong = btcState.trend4h==='UP';
     const isBtcAllowingShort = btcState.trend4h==='DOWN';
 
-    // 🔽🔽🔽 تغییر دوم: آستانه امتیاز از 85 به 80 کاهش یافت 🔽🔽🔽
-    if (longScore>=80 && longScore>shortScore && macroTrend1h==='UP' && macroTrend4h==='UP' && distToResistance>=1.0 && fibData.isInGoldenZone && isADXStrong && isBtcAllowingLong) {
+    // آستانه امتیاز به 70 کاهش یافت تا در روندهای عادی هم سیگنال صادر شود
+    if (longScore>=70 && longScore>shortScore && macroTrend1h==='UP' && macroTrend4h==='UP' && distToResistance>=1.0 && fibData.isInGoldenZone && isADXStrong && isBtcAllowingLong) {
         openNewTrade(symbol, 'buy', currentPrice, currentATR, longScore, isStUp, isAboveVWAP);
-    } else if (shortScore>=80 && shortScore>longScore && macroTrend1h==='DOWN' && macroTrend4h==='DOWN' && distToSupport>=1.0 && fibData.isInGoldenZone && isADXStrong && isBtcAllowingShort) {
+    } else if (shortScore>=70 && shortScore>longScore && macroTrend1h==='DOWN' && macroTrend4h==='DOWN' && distToSupport>=1.0 && fibData.isInGoldenZone && isADXStrong && isBtcAllowingShort) {
         openNewTrade(symbol, 'sell', currentPrice, currentATR, shortScore, isStDown, isBelowVWAP);
     }
 }
@@ -300,7 +299,7 @@ app.get('/', (req, res) => {
         </div>`).join('');
     res.send(`<html dir="rtl"><head><meta charset="utf-8"><meta http-equiv="refresh" content="30"><title>ربات ترید ۲۴ ساعته</title></head>
     <body style="background:#0f0f1a;color:#fff;font-family:Tahoma;padding:20px;max-width:800px;margin:auto;">
-        <h1 style="text-align:center;color:#00d4ff;">🤖 داشبورد ربات ترید (V10 - فیلتر متعادل)</h1>
+        <h1 style="text-align:center;color:#00d4ff;">🤖 داشبورد ربات ترید (V10.1 - فیلتر متعادل)</h1>
         <div style="display:flex;justify-content:space-around;background:#1a1a2e;padding:15px;border-radius:10px;margin-bottom:20px;">
             <div><b>موجودی:</b> ${balance.toFixed(2)} USDT</div>
             <div><b>کل معاملات:</b> ${totalTrades}</div>
